@@ -142,6 +142,73 @@ h1 span { color: var(--purple); }
 .footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); color: #a0a2b2; font-size: 9px; }
 .footer span:first-child { font-weight: 700; color: #77718d; }
 
+.profile-goal-panel, .recommendation-panel, .coach-section { margin-top: 24px; }
+.profile-goal-panel { display: grid; grid-template-columns: 1.1fr .8fr 1fr; align-items: end; gap: 18px; padding: 21px; border: 1px solid #e8e5f8; border-radius: 13px; background: linear-gradient(110deg,#fff,#faf9ff); }
+.profile-goal-copy h2, .recommendation-title h2 { margin: 8px 0 5px; font: 600 17px 'Space Grotesk'; letter-spacing: -.4px; }
+.profile-goal-copy p, .recommendation-title p, .difficulty-heading p { margin: 0; color: #9295a8; font-size: 10px; line-height: 1.7; }
+.profile-goal-panel label { color: #55586b; font-size: 10px; font-weight: 700; display: grid; gap: 7px; }
+.profile-goal-panel input { width: 100%; min-width: 0; padding: 11px 12px; border: 1px solid #e2e3ed; border-radius: 8px; background: #fff; outline: 0; font-size: 11px; }
+.profile-goal-panel input:focus { border-color: #9b8cf0; box-shadow: 0 0 0 3px #6955e812; }
+.handle-input { display: flex; align-items: center; border: 1px solid #e2e3ed; border-radius: 8px; background: white; padding-left: 11px; color: #9a8de9; }
+.handle-input input { border: 0; box-shadow: none !important; }
+.recommendation-panel { padding: 23px; border: 1px solid var(--line); border-radius: 13px; background: #fff; }
+.recommendation-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; }
+.preview-pill { flex-shrink: 0; border-radius: 5px; padding: 7px 9px; background: #fff4dc; color: #a16b22; font-size: 8px; font-weight: 700; letter-spacing: .8px; }
+.recommendation-summary { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin: 20px 0; }
+.recommendation-summary > div { display: grid; gap: 7px; min-width: 0; padding: 13px; background: #f8f7fc; border-radius: 8px; }
+.recommendation-summary span, .card-kicker { color: #a0a1b3; font-size: 8px; font-weight: 700; letter-spacing: .8px; }
+.recommendation-summary strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: #484b62; }
+.difficulty-heading { display: flex; justify-content: space-between; align-items: end; margin: 21px 0 11px; }
+.difficulty-heading h3 { margin: 0 0 4px; font: 600 13px 'Space Grotesk'; }
+.difficulty-heading > span { color: #9287d8; font-size: 9px; font-weight: 700; }
+.difficulty-ladder { display: grid; grid-template-columns: repeat(3,1fr); gap: 9px; }
+.ladder-step { display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 12px; border: 1px solid #ededf3; border-radius: 9px; }
+.ladder-step.active { border-color: #d8d1ff; background: #faf9ff; }
+.ladder-number { font: 600 11px 'Space Grotesk'; color: #9c90e8; }
+.ladder-step > div { display: grid; gap: 4px; min-width: 0; }
+.ladder-step strong { font-size: 10px; }
+.ladder-step > div > span { color: #9295a8; font-size: 9px; line-height: 1.5; }
+.ladder-status { margin-left: auto; white-space: nowrap; color: #a0a2b2; font-size: 8px; }
+.ladder-step.active .ladder-status { color: var(--purple); font-weight: 700; }
+.recommendation-cards, .coach-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 13px; }
+.recommendation-card, .coach-card { min-width: 0; padding: 16px; border: 1px solid #ededf3; border-radius: 10px; background: #fff; }
+.recommendation-card { display: grid; gap: 8px; }
+.recommendation-card > strong { font: 600 12px 'Space Grotesk'; }
+.recommendation-repo { color: var(--purple); font-size: 9px; font-weight: 700; }
+.recommendation-card p, .coach-card > p { margin: 0; color: #9295a8; font-size: 10px; line-height: 1.7; }
+.coach-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.coach-card-top { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+.coach-spark { color: var(--purple); font-size: 18px; }
+.difficulty-badge { padding: 5px 8px; border-radius: 5px; font-size: 8px; font-weight: 700; }
+.difficulty-badge.beginner { background: #e7f8f1; color: #279b73; }
+.difficulty-badge.intermediate { background: #fff3da; color: #a16b22; }
+.coach-card h3 { margin: 0; font: 600 14px 'Space Grotesk'; }
+.coach-meta { display: flex; justify-content: space-between; width: 100%; margin-top: 2px; color: #777b90; font-size: 9px; font-weight: 600; }
+.plan-button { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 5px; padding: 10px 11px; border: 1px solid #e4e0fa; border-radius: 7px; background: #faf9ff; color: var(--purple); font-size: 10px; font-weight: 700; }
+.plan-button:hover { background: #f0edff; }
+.plan-backdrop { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 18px; background: #20233a66; }
+.plan-dialog { position: relative; width: min(100%, 490px); padding: 27px; border-radius: 14px; background: #fff; box-shadow: 0 20px 70px #20233a33; }
+.dialog-close { position: absolute; right: 15px; top: 12px; width: 30px; height: 30px; border: 0; border-radius: 7px; background: #f5f4fa; color: #777b90; font-size: 20px; }
+.plan-dialog h2 { margin: 10px 30px 6px 0; font: 600 20px 'Space Grotesk'; }
+.plan-dialog ol { padding-left: 20px; margin: 20px 0; color: #666a80; font-size: 11px; line-height: 1.9; }
+.plan-dialog .primary-button { text-decoration: none; }
+
+@media (max-width: 1100px) {
+  .profile-goal-panel { grid-template-columns: 1fr 1fr; }
+  .profile-goal-copy { grid-column: 1 / -1; }
+  .ladder-step { flex-wrap: wrap; }
+}
+@media (max-width: 760px) {
+  .profile-goal-panel { grid-template-columns: 1fr; padding: 17px; }
+  .profile-goal-copy { grid-column: auto; }
+  .recommendation-panel { padding: 17px; }
+  .recommendation-summary, .difficulty-ladder, .recommendation-cards, .coach-grid { grid-template-columns: 1fr; }
+  .recommendation-summary { margin: 16px 0; }
+  .ladder-step { flex-wrap: nowrap; }
+  .recommendation-title { align-items: flex-start; }
+  .preview-pill { font-size: 7px; }
+}
+
 @media (min-width: 1500px) {
   .page-content { padding-top: 52px; }
   .welcome-row { min-height: 205px; }

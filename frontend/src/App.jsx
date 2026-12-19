@@ -61,6 +61,19 @@ const demoProjects = [
   },
 ];
 
+// Preview-only coaching content. Replace with API data once recommendation and
+// coaching response contracts are confirmed.
+const previewRecommendations = [
+  { repo: "freeCodeCamp/freeCodeCamp", title: "Improve beginner learning resources", level: "Beginner", time: "2–3 hours", skills: ["JavaScript", "Technical writing"], description: "A focused documentation improvement with a clear path for new contributors.", url: "https://github.com/freeCodeCamp/freeCodeCamp/issues" },
+  { repo: "fastapi/fastapi", title: "Add examples for API error handling", level: "Intermediate", time: "4–6 hours", skills: ["Python", "APIs", "Testing"], description: "Build on your backend experience with a practical example and tests.", url: "https://github.com/fastapi/fastapi/issues" },
+];
+const difficultySteps = [
+  { name: "First steps", level: "Beginner", detail: "Docs, labels, and small fixes", state: "active" },
+  { name: "Build confidence", level: "Intermediate", detail: "Tests, examples, and focused features", state: "next" },
+  { name: "Make an impact", level: "Advanced", detail: "Cross-cutting changes and design work", state: "later" },
+];
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+
 function App() {
   const [page, setPage] = useState("Overview");
   const [skills, setSkills] = useState("JavaScript, Python");
@@ -71,6 +84,9 @@ function App() {
   const [results, setResults] = useState([]);
   const [searched, setSearched] = useState(false);
   const [notice, setNotice] = useState("");
+  const [githubUsername, setGithubUsername] = useState("");
+  const [contributionGoal, setContributionGoal] = useState("");
+  const [selectedPlan, setSelectedPlan] = useState(null);
 
   function navigate(nextPage) {
     setPage(nextPage);
@@ -94,7 +110,7 @@ function App() {
       });
   
       const response = await fetch(
-        `http://127.0.0.1:8000/api/issues?${params.toString()}`
+        `${API_BASE_URL}/api/issues?${params.toString()}`
       );
   
       if (!response.ok) {
@@ -137,7 +153,7 @@ async function findProjects(event) {
     });
 
     const response = await fetch(
-      `http://127.0.0.1:8000/api/projects?${params.toString()}`
+      `${API_BASE_URL}/api/projects?${params.toString()}`
     );
 
     if (!response.ok) {
@@ -167,7 +183,7 @@ async function exploreRepo(event) {
     const params = new URLSearchParams({ url: repoUrl.trim() });
 
     const response = await fetch(
-      `http://127.0.0.1:8000/api/codebase?${params.toString()}`
+      `${API_BASE_URL}/api/codebase?${params.toString()}`
     );
 
     if (!response.ok) {
@@ -271,6 +287,20 @@ async function exploreRepo(event) {
                 </div>
               </section>
 
+              <section className="profile-goal-panel" aria-label="Contribution preferences">
+                <div className="profile-goal-copy"><span className="section-caption">MAKE IT YOURS</span><h2>Your next contribution, on your terms.</h2><p>Add your GitHub profile and a goal to shape your discovery workspace.</p></div>
+                <label>GitHub username<div className="handle-input"><span>@</span><input value={githubUsername} onChange={(event) => setGithubUsername(event.target.value)} placeholder="octocat" autoComplete="username" /></div></label>
+                <label>Contribution goal<input value={contributionGoal} onChange={(event) => setContributionGoal(event.target.value)} placeholder="e.g. Make my first contribution this month" /></label>
+              </section>
+
+              <section className="recommendation-panel">
+                <div className="recommendation-title"><div><div className="eyebrow"><span /> CONTRIBUTION DASHBOARD</div><h2>A good place to begin</h2><p>Preview recommendations based on your selected interests.</p></div><span className="preview-pill">PREVIEW DATA</span></div>
+                <div className="recommendation-summary"><div><span>YOUR GOAL</span><strong>{contributionGoal || "Choose a goal to get started"}</strong></div><div><span>PROFILE</span><strong>{githubUsername ? `@${githubUsername}` : "Add your GitHub username"}</strong></div><div><span>STARTING POINT</span><strong>Beginner friendly</strong></div></div>
+                <div className="difficulty-heading"><div><h3>Your difficulty ladder</h3><p>Build momentum one contribution at a time.</p></div><span>01 / 03</span></div>
+                <div className="difficulty-ladder">{difficultySteps.map((step, index) => <div className={`ladder-step ${step.state}`} key={step.name}><span className="ladder-number">0{index + 1}</span><div><strong>{step.name}</strong><span>{step.level} · {step.detail}</span></div><span className="ladder-status">{step.state === "active" ? "Start here" : step.state === "next" ? "Up next" : "Later"}</span></div>)}</div>
+                <div className="recommendation-cards">{previewRecommendations.map((item) => <article className="recommendation-card" key={item.title}><span className="card-kicker">SUGGESTED CONTRIBUTION</span><strong>{item.title}</strong><span className="recommendation-repo">{item.repo}</span><p>{item.description}</p><div className="result-tags"><span>{item.level}</span><span>{item.time}</span></div></article>)}</div>
+              </section>
+
               <section className="stats-grid">
                 <div className="stat-card">
                   <div className="stat-top"><span>Discovery tools</span><span className="stat-icon purple">⌕</span></div>
@@ -355,6 +385,10 @@ async function exploreRepo(event) {
               {searched && (
                 <ResultSection notice={notice} results={results} type="issue" />
               )}
+              <section className="coach-section">
+                <div className="recommendation-title"><div><div className="eyebrow"><span /> AI ISSUE COACH</div><h2>Issues worth your attention</h2><p>Preview coaching cards. Issue details are illustrative until a coaching API is connected.</p></div><span className="preview-pill">MOCK DATA</span></div>
+                <div className="coach-grid">{previewRecommendations.map((item) => <article className="coach-card" key={item.title}><div className="coach-card-top"><span className="coach-spark">✳</span><span className={`difficulty-badge ${item.level.toLowerCase()}`}>{item.level}</span></div><span className="recommendation-repo">{item.repo}</span><h3>{item.title}</h3><p>{item.description}</p><div className="coach-meta"><span>◷ {item.time}</span><span>Required skills</span></div><div className="result-tags">{item.skills.map((skill) => <span key={skill}>{skill}</span>)}</div><button className="plan-button" type="button" onClick={() => setSelectedPlan(item)}>View contribution plan <span>→</span></button></article>)}</div>
+              </section>
             </section>
           )}
 
@@ -465,6 +499,7 @@ async function exploreRepo(event) {
           <footer className="footer"><span>RepoCompass</span><span>Built to make open source more approachable.</span></footer>
         </div>
       </main>
+      {selectedPlan && <div className="plan-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelectedPlan(null); }}><section className="plan-dialog" role="dialog" aria-modal="true" aria-labelledby="plan-title"><button className="dialog-close" onClick={() => setSelectedPlan(null)} aria-label="Close contribution plan">×</button><span className="card-kicker">PREVIEW CONTRIBUTION PLAN</span><h2 id="plan-title">{selectedPlan.title}</h2><p className="recommendation-repo">{selectedPlan.repo} · {selectedPlan.time}</p><ol><li>Read the issue discussion and confirm the expected outcome.</li><li>Explore the related files and existing contribution guidelines.</li><li>Make a focused change, add or update tests, and open a pull request.</li></ol><div className="notice">This sample plan is mock content. Live AI coaching requires a confirmed API contract.</div><a className="primary-button" href={selectedPlan.url} target="_blank" rel="noreferrer">Open related GitHub issues <span>→</span></a></section></div>}
     </div>
   );
 }

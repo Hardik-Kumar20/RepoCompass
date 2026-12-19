@@ -1,0 +1,20 @@
+fastapi
+uvicorn[standard]
+httpx
+boto3
+groq
+python-dotenv
+pydantic
+pytest
+
+
+
+
+# Package	Purpose
+# fastapi	Backend API framework
+# uvicorn	Runs the FastAPI server
+# httpx	Makes asynchronous GitHub API requests
+# boto3	Connects to AWS Bedrock
+# python-dotenv	Loads environment variables from .env
+# pydantic	Validates API and AI response data
+# pytest	Tests your backend

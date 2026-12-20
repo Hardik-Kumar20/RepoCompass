@@ -245,7 +245,7 @@ async def add_difficulty_estimates(issues: list[dict])->list[dict]:
             difficulty = await estimate_issue_difficulty(issue)
 
         
-        issue["diffculty_analysis"] = difficulty
+        issue["difficulty_analysis"] = difficulty
         return issue
     
     return await asyncio.gather(
@@ -308,7 +308,7 @@ async def discover_issues(skill_data: dict) -> dict:
     )
 
     # Verify only the top 10 candidates.
-    shortlisted_issues = formatted_issues[:3]
+    shortlisted_issues = formatted_issues[:8]
 
     checked_issues = await check_multiple_issues(
         shortlisted_issues

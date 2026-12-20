@@ -94,7 +94,7 @@ async def check_issue_availability(
         comments_response = await client.get(
             comments_url,
             headers=get_headers(),
-            params={"per_page": 30, "sort": "created", "direction": "desc"},
+            params={"per_page": 8, "sort": "created", "direction": "desc"},
         )
 
         if comments_response.status_code == 200:
@@ -216,7 +216,7 @@ async def check_issue_availability(
 
 
 async def check_multiple_issues(issues: list) -> list:
-    semaphore = asyncio.Semaphore(5)
+    semaphore = asyncio.Semaphore(1)
 
     async with httpx.AsyncClient(timeout=20.0) as client:
 

@@ -16,6 +16,8 @@ from app.config.settings import settings
 
 from app.services.availability_service import check_multiple_issues
 
+from app.services.llm_service import estimate_issue_difficulty
+
 
 GITHUB_API = "https://api.github.com"
 
@@ -53,7 +55,7 @@ def collect_skills(skill_data: dict) -> list[str]:
             seen.add(normalized)
             unique_skills.append(skill.strip())
 
-    return unique_skills[:5]
+    return unique_skills[:3]
 
 
 async def search_issues_for_skill(
@@ -71,7 +73,7 @@ async def search_issues_for_skill(
             "q": query,
             "sort": "updated",
             "order": "desc",
-            "per_page": 10,
+            "per_page": 5,
         },
     )
 
@@ -232,6 +234,26 @@ def format_issue(issue: dict, matched_skills: list[str]) -> dict:
 
 
 
+
+async def add_difficulty_estimates(issues: list[dict])->list[dict]:
+    """Add Groq generated difficulty estimates to discovered issues."""
+
+    semaphore = asyncio.Semaphore(1)
+
+    async def estimate_one(issue: dict):
+        async with semaphore:
+            difficulty = await estimate_issue_difficulty(issue)
+
+        
+        issue["diffculty_analysis"] = difficulty
+        return issue
+    
+    return await asyncio.gather(
+        *[estimate_one(issue) for issue in issues]
+    )
+
+
+
 async def discover_issues(skill_data: dict) -> dict:
     skills = collect_skills(skill_data)
 
@@ -286,15 +308,17 @@ async def discover_issues(skill_data: dict) -> dict:
     )
 
     # Verify only the top 10 candidates.
-    shortlisted_issues = formatted_issues[:10]
+    shortlisted_issues = formatted_issues[:3]
 
     checked_issues = await check_multiple_issues(
         shortlisted_issues
     )
 
+    analyzed_issues = await add_difficulty_estimates(checked_issues)
+
     return {
         "searched_skills": skills,
         "total_issues": len(formatted_issues),
         "checked_issues": len(checked_issues),
-        "issues": checked_issues,
+        "issues": analyzed_issues,
     }

@@ -2,6 +2,7 @@
 
 import json
 import logging
+from pathlib import Path
 
 from groq import AsyncGroq
 
@@ -33,7 +34,7 @@ async def analyze_claim_intent(comments: list[dict]) -> dict:
         }
 
     # Limit the context sent to the model.
-    recent_comments = comments[-20:]
+    recent_comments = comments[:8]
 
     formatted_comments = []
 
@@ -42,7 +43,7 @@ async def analyze_claim_intent(comments: list[dict]) -> dict:
             "index": index,
             "author": comment.get("user", {}).get("login", "unknown"),
             "created_at": comment.get("created_at"),
-            "body": (comment.get("body") or "")[:1200]
+            "body": (comment.get("body") or "")[:500]
         })
 
     client = AsyncGroq(
@@ -152,3 +153,99 @@ that support your classification.
 
     finally:
         await client.close()
+
+
+
+
+
+async def estimate_issue_difficulty(issue: dict)->dict:
+    if not settings.groq_api_key:
+        return {
+             "difficulty": "unknown",
+            "confidence": 0.0,
+            "reasoning": "Groq API key is not configured.",
+            "required_knowledge": [],
+            "estimated_effort": "Unknown",
+            "implementation_risks": []
+        }
+    
+    prompt_path = (
+        Path(__file__).parent.parent / "prompts" / "estimate_difficulty.txt"
+    )
+
+    system_prompt = prompt_path.read_text(encoding="utf-8")
+
+
+    issue_data = {
+        "title": issue.get("title", ""),
+        "body": (issue.get("body") or "")[:4000],
+        "labels": issue.get("labels", []),
+        "repository": issue.get("repository", ""),
+        "comments": issue.get("comments", 0),
+    }
+
+    client = AsyncGroq(
+        api_key=settings.groq_api_key,
+        timeout=30.0
+    )
+
+    try:
+        response = await client.chat.completions.create(
+            model=settings.groq_model,
+            messages=[
+                {
+                    "role": "system",
+                    "content": system_prompt
+                },
+                {
+                    "role": "user",
+                    "content": json.dumps(issue_data)
+                }
+            ],
+            response_format={"type": "json_object"},
+            temperature=0
+        )
+
+        result = json.loads(
+            response.choices[0].message.content
+        )
+
+        valid_difficulties = {
+            "beginner",
+            "intermediate",
+            "advanced"
+        }
+
+        difficulty = result.get("difficulty")
+        confidence = float(result.get("confidence", 0))
+
+        if difficulty not in valid_difficulties:
+            raise ValueError("Invalid difficulty returned by Groq.")
+
+        if not 0 <= confidence <= 1:
+            raise ValueError("Invalid confidence score.")
+
+        return {
+            "difficulty": difficulty,
+            "confidence": confidence,
+            "reasoning": str(result.get("reasoning", ""))[:1000],
+            "required_knowledge": result.get("required_knowledge", [])[:10],
+            "estimated_effort": str(result.get("estimated_effort", ""))[:300],
+            "implementation_risks": result.get("implementation_risks", [])[:10]
+        }
+
+    except Exception:
+        logger.exception("Groq difficulty estimation failed.")
+
+        return {
+            "difficulty": "unknown",
+            "confidence": 0.0,
+            "reasoning": "AI difficulty estimation could not be completed.",
+            "required_knowledge": [],
+            "estimated_effort": "Unknown",
+            "implementation_risks": []
+        }
+
+    finally:
+        await client.close()
+

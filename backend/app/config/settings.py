@@ -6,7 +6,9 @@ class Settings(BaseSettings):
     groq_model: str = "openai/gpt-oss-20b"
 
     aws_region: str = "us-east-1"
-    aws_access_key_id: str = "repocompass-cache"
+    dynamodb_table_name: str = "repocompass-cache"
+
+    allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
 
     environment: str = "development"

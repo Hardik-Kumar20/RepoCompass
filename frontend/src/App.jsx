@@ -278,7 +278,7 @@ async function exploreRepo(event) {
   const navItems = [
     { name: "Overview", icon: "⌂" },
     { name: "Find Issues", icon: "⌕" },
-    { name: "Similar Projects", icon: "◇" },
+    // { name: "Similar Projects", icon: "◇" },
     { name: "Codebase Guide", icon: "▤" },
   ];
 
@@ -386,8 +386,8 @@ async function exploreRepo(event) {
               <section className="stats-grid">
                 <div className="stat-card">
                   <div className="stat-top"><span>Discovery tools</span><span className="stat-icon purple">⌕</span></div>
-                  <div className="stat-number">03</div>
-                  <p>One workspace, three ways to explore</p>
+                  <div className="stat-number">02</div>
+                  <p>One workspace, two ways to explore</p>
                 </div>
                 <div className="stat-card">
                   <div className="stat-top"><span>Skill matching</span><span className="stat-icon green">⌁</span></div>
@@ -418,14 +418,14 @@ async function exploreRepo(event) {
                   <span className="tool-link">Explore issues <b>↗</b></span>
                   <span className="tool-decoration">01</span>
                 </button>
-                <button className="tool-card" onClick={() => navigate("Similar Projects")}>
+                {/* <button className="tool-card" onClick={() => navigate("Similar Projects")}>
                   <div className="tool-icon project-icon">◇</div>
                   <span className="tool-tag">DISCOVER</span>
                   <h3>Similar Projects</h3>
                   <p>Turn a product idea into a starting point for GitHub discovery.</p>
                   <span className="tool-link">Find projects <b>↗</b></span>
                   <span className="tool-decoration">02</span>
-                </button>
+                </button> */}
                 <button className="tool-card" onClick={() => navigate("Codebase Guide")}>
                   <div className="tool-icon guide-icon">▤</div>
                   <span className="tool-tag">UNDERSTAND</span>

@@ -2,6 +2,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.config.settings import settings
+
 
 from app.routes.profile import router as profile_router
 from app.routes.issues import router as issues_router
@@ -15,9 +17,15 @@ app = FastAPI(
     version="1.0.0"
 )
 
+origins = [
+    origin.strip()
+    for origin in settings.allowed_origins.split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[origin.rstrip("/") for origin in origins],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"]

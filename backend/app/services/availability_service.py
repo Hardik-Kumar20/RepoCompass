@@ -9,8 +9,10 @@
 
 import asyncio
 import httpx
+import re
 
 from app.config.settings import settings
+from app.services.llm_service import analyze_claim_intent
 
 
 GITHUB_API = "https://api.github.com"
@@ -98,32 +100,44 @@ async def check_issue_availability(
         if comments_response.status_code == 200:
             comments = comments_response.json()
 
-            claim_keywords = [
-                "i'll work on this",
-                "i will work on this",
-                "i'd like to work on this",
-                "i would like to work on this",
-                "i am working on this",
-                "i'm working on this",
-                "i'll take this",
-                "assign this to me",
-                "can i work on this",
-            ]
+            #Groq interpretation of comments to detect claim intent
+            ai_result = await analyze_claim_intent(comments)
 
-            for comment in comments:
-                comment_text = (
-                    comment.get("body") or ""
-                ).lower()
+            claim_status = ai_result["claim_status"]
 
-                if any(
-                    keyword in comment_text
-                    for keyword in claim_keywords
-                ):
-                    result["status"] = "potentially_claimed"
-                    result["reasons"].append(
-                        "A recent comment may indicate someone has claimed this issue."
-                    )
-                    break
+            if claim_status == "claimed":
+                result["status"] = "potentially_claimed"
+
+                result["reasons"].append("AI detected that someone may have claimed this issue." + ai_result["summary"])
+
+            elif claim_status == "uncertain":
+                result["status"] = "potentially_claimed"
+                
+                result["reasons"].append("AI found ambiguous comments that may indicate "
+                    "someone intends to work on this issue." + ai_result["summary"])
+                
+            elif claim_status == "not_claimed":
+
+                result["status"] = "likely_available"
+
+                result["reasons"].append(
+                    "AI did not detect anyone expressing an intention "
+                    "to work on this issue."
+                )
+                
+            elif claim_status == "unknown":
+                result["status"] = "unknown"
+
+                result["reasons"].append("AI could not verify whether someone has claimed this issue.")
+
+            else:
+                result["status"] = "unknown"
+
+                result["reasons"].append("Could not retrieve issue comments from GitHub.")
+
+
+
+
 
         # Search for open PRs mentioning the issue.
         pr_response = await client.get(
@@ -135,23 +149,56 @@ async def check_issue_availability(
         if pr_response.status_code == 200:
             pull_requests = pr_response.json()
 
+            #check if any PR references the issue number in its title or body
+            # refernces such as #123 or owner/repo/123
+            #and GITHUB issue URLs ending in /issues/12
+            issue_reference_pattern = re.compile(
+                rf"(?<![\w/])(?:{re.escape(owner)}/{re.escape(repo)})?#"
+                rf"{issue_number}(?!\d)"
+                rf"|https?://github\.com/"
+                rf"{re.escape(owner)}/{re.escape(repo)}"
+                rf"/issues/{issue_number}(?!\d)",
+                re.IGNORECASE,
+            )
+            closing_pattern = re.compile(
+                r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\b",
+                re.IGNORECASE,
+            )
+
             for pr in pull_requests:
                 pr_text = (
-                    f"{pr.get('title', '')} "
+                    f"{pr.get('title', '')}\n"
                     f"{pr.get('body') or ''}"
                 ).lower()
 
-                references = [
-                    f"#{issue_number}",
-                    f"issues/{issue_number}",
-                ]
+                references_issue = bool(
+                    issue_reference_pattern.search(pr_text)
+                )
 
-                if any(ref in pr_text for ref in references):
+                has_closing_keyword = bool(
+                    closing_pattern.search(pr.get("body") or "")
+                )
+
+                if references_issue and has_closing_keyword:
+
                     result["status"] = "unavailable"
+
                     result["reasons"].append(
-                        "An open pull request may already address this issue."
+                        "An open pull request explicitly references "
+                        "this issue with a closing keyword."
                     )
+
                     break
+
+        else:
+            result["status"] = "unknown"
+
+            result["reasons"].append(
+                "Could not verify competing pull requests."
+            )
+
+
+                
 
         if not result["reasons"]:
             result["reasons"].append(

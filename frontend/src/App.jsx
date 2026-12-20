@@ -7,7 +7,6 @@ import { fetchCodebase, fetchIssues, fetchProjects, fetchProfile, fetchLadder, f
 import PreferencesPanel from "./components/PreferencesPanel";
 import RecommendationDashboard from "./components/RecommendationDashboard";
 import ContributionPlanDialog from "./components/IssueCoach";
-import { previewRecommendations } from "./data/previewRecommendations";
 
 function App() {
   const [page, setPage] = useState("Overview");
@@ -37,6 +36,8 @@ function App() {
   const [selectedLevel, setSelectedLevel] = useState("All levels");
   const [selectedLanguage, setSelectedLanguage] = useState("Your languages");
   const [selectedEffort, setSelectedEffort] = useState("Any effort");
+  const [discoveredIssues, setDiscoveredIssues] = useState([]);
+
 
   useEffect(() => {
     if (!selectedPlan) return undefined;
@@ -111,26 +112,23 @@ function App() {
 
 
 
-  async function generateLadder() {
-    if (!results.length) {
+  async function generateLadder(issuesOverride = null) {
+    const targetIssues = Array.isArray(issuesOverride) ? issuesOverride : results;
+
+    if (!targetIssues.length) {
       setLadderError("Discover issues before generating a contribution ladder.");
       return;
     }
-  
+
     setIsLadderLoading(true);
     setLadderError("");
     setContributionLadder(null);
-  
+
     try {
       const developerProfile = buildDeveloperProfile();
-  
-      const data = await fetchLadder(
-        developerProfile,
-        results
-      );
-  
+      const data = await fetchLadder(developerProfile, targetIssues);
       setContributionLadder(data);
-  
+
       if (data.status === "error") {
         setLadderError(
           data.mentor_note || "Could not generate your contribution ladder."
@@ -144,6 +142,7 @@ function App() {
       setIsLadderLoading(false);
     }
   }
+
 
 
 
@@ -202,8 +201,12 @@ function App() {
           skillData?.self_reported_skills || skills,
       });
       setResults(data.issues);
+      setDiscoveredIssues(data.issues);
       setSearched(true);
       setNotice(`Successfully fetched ${data.count ?? data.issues.length} issues from GitHub.`);
+      if (data.issues.length >= 3) {
+        generateLadder(data.issues);
+      }
     } catch (error) {
       setSearched(true);
       setNotice(`Could not fetch issues: ${error.message}. Check the API URL and try again.`);
@@ -358,7 +361,27 @@ async function exploreRepo(event) {
               </section>
 
               <PreferencesPanel username={githubUsername} setUsername={(value) => { setGithubUsername(value); setUsernameError(value && !/^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(value) ? "Use a valid GitHub username (letters, numbers, and hyphens)." : ""); }} usernameError={usernameError} goal={contributionGoal} setGoal={setContributionGoal} languages={languages} setLanguages={setLanguages} skills={skills} setSkills={setSkills} onFetchProfile={handleFetchProfile} profileData={profileData} isProfileLoading={isProfileLoading} profileNotice={profileNotice} />
-              <RecommendationDashboard issues={previewRecommendations} goal={contributionGoal} username={githubUsername} languages={languages} skills={skills} selectedLevel={selectedLevel} setSelectedLevel={setSelectedLevel} selectedLanguage={selectedLanguage} setSelectedLanguage={setSelectedLanguage} selectedEffort={selectedEffort} setSelectedEffort={setSelectedEffort} onSelect={setSelectedPlan} />
+              <RecommendationDashboard
+                  issues={discoveredIssues}
+                  contributionLadder={contributionLadder}
+                  goal={contributionGoal}
+                  username={githubUsername}
+                  languages={languages}
+                  skills={skills}
+                  selectedLevel={selectedLevel}
+                  setSelectedLevel={setSelectedLevel}
+                  selectedLanguage={selectedLanguage}
+                  setSelectedLanguage={setSelectedLanguage}
+                  selectedEffort={selectedEffort}
+                  setSelectedEffort={setSelectedEffort}
+                  onSelect={(issue) => {
+                    setSelectedPlan(issue);
+                    setCoachGuide(null);
+                    setCoachError("");
+                  }}
+                  onGoToFindIssues={() => navigate("Find Issues")}
+                />
+
 
               <section className="stats-grid">
                 <div className="stat-card">

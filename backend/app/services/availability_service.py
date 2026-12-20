@@ -1,21 +1,13 @@
-# What have we implemented?
-# - Checks whether the issue is open.
-# - Checks assignees.
-# - Checks whether the repository is archived.
-# - Searches recent comments for claim-related language.
-# - Looks for open pull requests referencing the issue.
-# - Limits concurrent checks to five to reduce API pressure.
-
-
 import asyncio
-import httpx
 import re
+
+import httpx
 
 from app.config.settings import settings
 from app.services.llm_service import analyze_claim_intent
 
-
 GITHUB_API = "https://api.github.com"
+
 
 def get_headers():
     headers = {
@@ -23,21 +15,18 @@ def get_headers():
         "X-GitHub-Api-Version": "2026-03-10",
     }
 
-
     if settings.github_token:
         headers["Authorization"] = f"Bearer {settings.github_token}"
 
     return headers
 
 
-
 async def check_issue_availability(
-        client: httpx.AsyncClient,
-        repository: str,
-        issue_number: int,
+    client: httpx.AsyncClient,
+    repository: str,
+    issue_number: int,
 ):
     owner, repo = repository.split("/", 1)
-
     issue_url = f"{GITHUB_API}/repos/{owner}/{repo}/issues/{issue_number}"
 
     result = {
@@ -47,16 +36,11 @@ async def check_issue_availability(
     }
 
     try:
-        issue_response = await client.get(
-            issue_url,
-            headers=get_headers(),
-        )
+        issue_response = await client.get(issue_url, headers=get_headers())
 
         if issue_response.status_code != 200:
             result["status"] = "unknown"
-            result["reasons"].append(
-                "Could not verify the issue status."
-            )
+            result["reasons"].append("Could not verify the issue status.")
             return result
 
         issue = issue_response.json()
@@ -71,7 +55,6 @@ async def check_issue_availability(
             result["reasons"].append("Issue already has an assignee.")
             return result
 
-
         # Check repository status.
         repo_response = await client.get(
             f"{GITHUB_API}/repos/{owner}/{repo}",
@@ -79,67 +62,12 @@ async def check_issue_availability(
         )
 
         if repo_response.status_code == 200:
-            repo_data = repo_response.json()
-
-            if repo_data.get("archived"):
+            if repo_response.json().get("archived"):
                 result["status"] = "unavailable"
-                result["reasons"].append(
-                    "Repository is archived."
-                )
+                result["reasons"].append("Repository is archived.")
                 return result
 
-        # Check recent comments for claims.
-        comments_url = f"{issue_url}/comments"
-
-        comments_response = await client.get(
-            comments_url,
-            headers=get_headers(),
-            params={"per_page": 8, "sort": "created", "direction": "desc"},
-        )
-
-        if comments_response.status_code == 200:
-            comments = comments_response.json()
-
-            #Groq interpretation of comments to detect claim intent
-            ai_result = await analyze_claim_intent(comments)
-
-            claim_status = ai_result["claim_status"]
-
-            if claim_status == "claimed":
-                result["status"] = "potentially_claimed"
-
-                result["reasons"].append("AI detected that someone may have claimed this issue." + ai_result["summary"])
-
-            elif claim_status == "uncertain":
-                result["status"] = "potentially_claimed"
-                
-                result["reasons"].append("AI found ambiguous comments that may indicate "
-                    "someone intends to work on this issue." + ai_result["summary"])
-                
-            elif claim_status == "not_claimed":
-
-                result["status"] = "likely_available"
-
-                result["reasons"].append(
-                    "AI did not detect anyone expressing an intention "
-                    "to work on this issue."
-                )
-                
-            elif claim_status == "unknown":
-                result["status"] = "unknown"
-
-                result["reasons"].append("AI could not verify whether someone has claimed this issue.")
-
-            else:
-                result["status"] = "unknown"
-
-                result["reasons"].append("Could not retrieve issue comments from GitHub.")
-
-
-
-
-
-        # Search for open PRs mentioning the issue.
+        # Check competing open PRs BEFORE spending Groq tokens on comments.
         pr_response = await client.get(
             f"{GITHUB_API}/repos/{owner}/{repo}/pulls",
             headers=get_headers(),
@@ -149,9 +77,6 @@ async def check_issue_availability(
         if pr_response.status_code == 200:
             pull_requests = pr_response.json()
 
-            #check if any PR references the issue number in its title or body
-            # refernces such as #123 or owner/repo/123
-            #and GITHUB issue URLs ending in /issues/12
             issue_reference_pattern = re.compile(
                 rf"(?<![\w/])(?:{re.escape(owner)}/{re.escape(repo)})?#"
                 rf"{issue_number}(?!\d)"
@@ -166,59 +91,78 @@ async def check_issue_availability(
             )
 
             for pr in pull_requests:
-                pr_text = (
-                    f"{pr.get('title', '')}\n"
-                    f"{pr.get('body') or ''}"
-                ).lower()
-
-                references_issue = bool(
+                pr_text = f"{pr.get('title', '')}\n{pr.get('body') or ''}"
+                if (
                     issue_reference_pattern.search(pr_text)
-                )
-
-                has_closing_keyword = bool(
-                    closing_pattern.search(pr.get("body") or "")
-                )
-
-                if references_issue and has_closing_keyword:
-
+                    and closing_pattern.search(pr.get("body") or "")
+                ):
                     result["status"] = "unavailable"
-
                     result["reasons"].append(
                         "An open pull request explicitly references "
                         "this issue with a closing keyword."
                     )
-
-                    break
-
+                    return result
         else:
             result["status"] = "unknown"
+            result["reasons"].append("Could not verify competing pull requests.")
 
-            result["reasons"].append(
-                "Could not verify competing pull requests."
-            )
+        # Skip comment fetch and Groq call when the issue has zero comments.
+        if issue.get("comments", 0) == 0:
+            result["reasons"].append("No comments or competing PR detected.")
+            return result
 
+        comments_response = await client.get(
+            f"{issue_url}/comments",
+            headers=get_headers(),
+            params={"per_page": 8, "sort": "created", "direction": "desc"},
+        )
 
-                
+        if comments_response.status_code == 200:
+            comments = comments_response.json()
+            ai_result = await analyze_claim_intent(comments)
+            claim_status = ai_result["claim_status"]
+
+            if claim_status == "claimed":
+                result["status"] = "potentially_claimed"
+                result["reasons"].append(
+                    f"AI detected that someone may have claimed this issue. {ai_result['summary']}"
+                )
+            elif claim_status == "uncertain":
+                result["status"] = "potentially_claimed"
+                result["reasons"].append(
+                    "AI found ambiguous comments that may indicate someone intends "
+                    f"to work on this issue. {ai_result['summary']}"
+                )
+            elif claim_status == "not_claimed":
+                if result["status"] != "unknown":
+                    result["status"] = "likely_available"
+                result["reasons"].append(
+                    "AI did not detect anyone expressing an intention to work on this issue."
+                )
+            else:
+                result["status"] = "unknown"
+                result["reasons"].append(
+                    f"AI could not verify whether someone has claimed this issue. {ai_result['summary']}"
+                )
+        else:
+            result["status"] = "unknown"
+            result["reasons"].append("Could not retrieve issue comments from GitHub.")
 
         if not result["reasons"]:
-            result["reasons"].append(
-                "No assignment, claim, or competing PR was detected."
-            )
+            result["reasons"].append("No assignment, claim, or competing PR was detected.")
 
         return result
 
     except httpx.RequestError:
         result["status"] = "unknown"
-        result["reasons"].append(
-            "Could not connect to GitHub to verify availability."
-        )
+        result["reasons"].append("Could not connect to GitHub to verify availability.")
         return result
 
 
 async def check_multiple_issues(issues: list) -> list:
-    semaphore = asyncio.Semaphore(1)
+    semaphore = asyncio.Semaphore(4)
 
-    async with httpx.AsyncClient(timeout=20.0) as client:
+    async with httpx.AsyncClient(timeout=15.0) as client:
 
         async def limited_check(issue):
             async with semaphore:
@@ -227,19 +171,6 @@ async def check_multiple_issues(issues: list) -> list:
                     issue["repository"],
                     issue["number"],
                 )
+                return {**issue, "availability": availability}
 
-                return {
-                    **issue,
-                    "availability": availability,
-                }
-
-        return await asyncio.gather(
-            *[
-                limited_check(issue)
-                for issue in issues
-            ]
-        )
-
-    
-
-
+        return await asyncio.gather(*[limited_check(issue) for issue in issues])

@@ -10,6 +10,8 @@
 import asyncio
 import httpx
 
+from datetime import datetime, timedelta, timezone
+
 from fastapi import HTTPException
 
 from app.config.settings import settings
@@ -59,41 +61,45 @@ def collect_skills(skill_data: dict) -> list[str]:
 
 
 async def search_issues_for_skill(
-        client: httpx.AsyncClient,
-        skill: str,
+    client: httpx.AsyncClient,
+    skill: str,
 ):
-    """Search GitHub for open, unassigned issues matching one skill."""
-
-    query = f'is:issue is:open no:assignee "{skill}"'
+    """Search GitHub for fresh, open, unassigned, low-comment issues with no linked PR."""
+    since_date = (datetime.now(timezone.utc) - timedelta(days=14)).strftime("%Y-%m-%d")
+    query = (
+        f'is:issue is:open no:assignee -linked:pr '
+        f'comments:<=2 created:>={since_date} "{skill}"'
+    )
 
     response = await client.get(
         f"{GITHUB_API}/search/issues",
         headers=get_github_headers(),
         params={
             "q": query,
-            "sort": "updated",
+            "sort": "created",
             "order": "desc",
-            "per_page": 5,
+            "per_page": 10,
         },
     )
 
     if response.status_code == 403:
         raise HTTPException(
             status_code=429,
-            detail="GitHub API rate limit reached. Please try again later."
+            detail="GitHub API rate limit reached. Please try again later.",
         )
-    
+
     if response.status_code != 200:
         raise HTTPException(
             status_code=502,
             detail={
                 "message": "GitHub issue search failed",
                 "github_status": response.status_code,
-                "github_error": response.text[:500]
-            }
-    )
-    
+                "github_error": response.text[:500],
+            },
+        )
+
     return response.json().get("items", [])
+
 
 
 
@@ -235,22 +241,29 @@ def format_issue(issue: dict, matched_skills: list[str]) -> dict:
 
 
 
-async def add_difficulty_estimates(issues: list[dict])->list[dict]:
-    """Add Groq generated difficulty estimates to discovered issues."""
-
+async def add_difficulty_estimates(issues: list[dict]) -> list[dict]:
+    """Estimate difficulty only for likely_available issues to conserve Groq TPM."""
     semaphore = asyncio.Semaphore(1)
 
     async def estimate_one(issue: dict):
-        async with semaphore:
-            difficulty = await estimate_issue_difficulty(issue)
+        status = (issue.get("availability") or {}).get("status")
+        if status != "likely_available":
+            issue["difficulty_analysis"] = {
+                "difficulty": "unknown",
+                "confidence": 0.0,
+                "reasoning": f"Skipped difficulty estimate because issue is {status or 'unknown'}.",
+                "required_knowledge": [],
+                "estimated_effort": "Unknown",
+                "implementation_risks": [],
+            }
+            return issue
 
-        
-        issue["difficulty_analysis"] = difficulty
+        async with semaphore:
+            issue["difficulty_analysis"] = await estimate_issue_difficulty(issue)
         return issue
-    
-    return await asyncio.gather(
-        *[estimate_one(issue) for issue in issues]
-    )
+
+    return await asyncio.gather(*[estimate_one(issue) for issue in issues])
+
 
 
 
@@ -303,22 +316,31 @@ async def discover_issues(skill_data: dict) -> dict:
     ]
 
     formatted_issues.sort(
-        key=lambda issue: issue["recommendation_score"],
-        reverse=True
+        key=lambda issue: (issue["recommendation_score"], issue["created_at"]),
+        reverse=True,
     )
 
+
     # Verify only the top 10 candidates.
-    shortlisted_issues = formatted_issues[:8]
+    shortlisted_issues = formatted_issues[:5]
 
     checked_issues = await check_multiple_issues(
         shortlisted_issues
     )
 
-    analyzed_issues = await add_difficulty_estimates(checked_issues)
+        # Only keep issues we can actually recommend to newcomers.
+    available_issues = [
+        issue
+        for issue in checked_issues
+        if (issue.get("availability") or {}).get("status") == "likely_available"
+    ]
+
+    analyzed_issues = await add_difficulty_estimates(available_issues)
 
     return {
         "searched_skills": skills,
         "total_issues": len(formatted_issues),
         "checked_issues": len(checked_issues),
+        "filtered_out_count": len(checked_issues) - len(available_issues),
         "issues": analyzed_issues,
     }

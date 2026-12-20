@@ -79,23 +79,13 @@ async def fetch_repository_file(
         }
 
     except httpx.HTTPStatusError as exc:
-        logger.exception(
-            "GitHub returned HTTP %s for %s",
-            exc.response.status_code,
-            file_path
+        logger.warning(
+            "GitHub API error fetching %s: %s",
+            file_path,
+            exc.response.status_code
         )
-
-    except httpx.RequestError:
-        logger.exception(
-            "Network error while fetching %s",
-            file_path
-        )
-
-    except Exception:
-        logger.exception(
-            "Unexpected error fetching %s",
-            file_path
-        )
+    except (httpx.RequestError, ValueError, KeyError) as exc:
+        logger.warning("Could not fetch %s: %s", file_path, exc)
 
     return None
 
@@ -154,26 +144,15 @@ async def fetch_repository_file_tree(
         set_cached(cache_key, result, ttl_seconds=21600)
         return result
 
-    except httpx.HTTPStatusError as exc:
-        logger.exception(
-            "GitHub returned HTTP %s for %s",
-            exc.response.status_code,
-            file_path
-        )
+    except (httpx.HTTPError, KeyError, ValueError):
+        logger.exception("Could not fetch repository file tree.")
+        return {
+            "default_branch": None,
+            "paths": [],
+            "truncated": False,
+            "error": "Repository file tree could not be verified."
+        }
 
-    except httpx.RequestError:
-        logger.exception(
-            "Network error while fetching %s",
-            file_path
-        )
-
-    except Exception:
-        logger.exception(
-            "Unexpected error fetching %s",
-            file_path
-        )
-
-    return None
 
 
 def extract_verified_commands(documents: list[dict]) -> dict:

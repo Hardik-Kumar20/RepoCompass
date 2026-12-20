@@ -4,7 +4,7 @@ httpx
 boto3
 groq
 python-dotenv
-pydantic
+pydantic-settings
 pytest
 
 

@@ -96,26 +96,112 @@ async def search_issues_for_skill(
 
 
 
-def calculate_issue_score(issue: dict, matched_skills: list[str]) -> int:
-    """A simple, heuristic scoring function for GitHub issues based on matched skills."""
+def is_relevant_issue(issue: dict)-> bool:
+    """Filter out automated dashboards and bot-generated dependency update issues."""
 
-    score = 30
+    title = (issue.get("title") or "").lower()
+    author = (issue.get("user") or {}).get("login", "").lower()
 
-    labels =[
-        label["name"].lower()
+
+    labels ={
+        label.get("name", "").lower()
         for label in issue.get("labels", [])
+    }
+
+    # Known automated bot accounts
+    bot_keywords = [
+        "dependabot",
+        "renovate",
+        "mend",
+        "greenkeeper",
     ]
 
-    if "good first issue" in labels:
-        score += 30
+    if any(bot in author for bot in bot_keywords):
+        return False
+    
+    # Automated dasboard issues
+    dashboard_keywords = [
+        "dependency dashboard",
+        "renovate dashboard",
+    ]
 
-    if "help wanted" in labels:
-        score += 20
+    if any(keyword in title for keyword in dashboard_keywords):
+        return False
+    
+      # Dependency update issues created by automation
+    if (
+        "dependencies" in labels
+        and any(word in title for word in ["update", "bump", "upgrade"])
+    ):
+        return False
 
+    return True
+
+
+
+
+def calculate_issue_score(
+    issue: dict,
+    matched_skills: list[str]
+) -> int:
+
+    score = 0
+
+    title = (issue.get("title") or "").lower()
+    body = (issue.get("body") or "").lower()
+
+    labels = {
+        label["name"].lower()
+        for label in issue.get("labels", [])
+    }
+
+    # 1. Skill relevance (30 points)
     if matched_skills:
+        score += min(len(matched_skills) * 10, 30)
+
+    # 2. Beginner-friendly labels (20 points)
+    if "good first issue" in labels:
         score += 20
+
+    elif "beginner" in labels or "easy" in labels:
+        score += 15
+
+    # 3. Description quality (15 points)
+    if len(body) >= 300:
+        score += 15
+    elif len(body) >= 100:
+        score += 10
+    elif len(body) >= 30:
+        score += 5
+
+    # 4. Repository activity (15 points)
+    # Recent updates suggest the issue is being maintained.
+    from datetime import datetime, timezone
+
+    updated_at = issue.get("updated_at")
+
+    if updated_at:
+        updated = datetime.fromisoformat(
+            updated_at.replace("Z", "+00:00")
+        )
+
+        days_old = (
+            datetime.now(timezone.utc) - updated
+        ).days
+
+        if days_old <= 30:
+            score += 15
+        elif days_old <= 90:
+            score += 10
+        elif days_old <= 180:
+            score += 5
+
+    # 5. Help wanted (10 points)
+    if "help wanted" in labels:
+        score += 10
 
     return min(score, 100)
+
 
 
 def format_issue(issue: dict, matched_skills: list[str]) -> dict:
@@ -171,6 +257,9 @@ async def discover_issues(skill_data: dict) -> dict:
 
             # GitHub's issue search also returns pull requests.
             if "pull_request" in issue:
+                continue
+
+            if not is_relevant_issue(issue):
                 continue
 
             issue_id = issue["id"]

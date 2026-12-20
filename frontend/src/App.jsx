@@ -1,69 +1,18 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./App.css";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-
-const demoIssues = [
-  {
-    repo: "good-first-issue",
-    title: "Improve documentation for new contributors",
-    language: "JavaScript",
-    label: "good first issue",
-    description:
-      "Help new contributors understand the project setup and contribution workflow.",
-    stars: "2.4k",
-    url: "https://github.com/topics/good-first-issue",
-  },
-  {
-    repo: "fastapi",
-    title: "Add examples for API error handling",
-    language: "Python",
-    label: "documentation",
-    description:
-      "Contribute practical examples that make API error handling easier to understand.",
-    stars: "90k+",
-    url: "https://github.com/fastapi/fastapi/issues",
-  },
-  {
-    repo: "freeCodeCamp",
-    title: "Improve beginner learning resources",
-    language: "JavaScript",
-    label: "help wanted",
-    description:
-      "Make learning resources more approachable for people starting out.",
-    stars: "430k+",
-    url: "https://github.com/freeCodeCamp/freeCodeCamp/issues",
-  },
-];
-
-const demoProjects = [
-  {
-    name: "FastAPI",
-    language: "Python",
-    stars: "90k+",
-    description: "A modern framework for building APIs with Python.",
-    url: "https://github.com/fastapi/fastapi",
-  },
-  {
-    name: "freeCodeCamp",
-    language: "JavaScript",
-    stars: "430k+",
-    description: "An open-source platform for learning programming.",
-    url: "https://github.com/freeCodeCamp/freeCodeCamp",
-  },
-  {
-    name: "Appwrite",
-    language: "TypeScript",
-    stars: "50k+",
-    description: "Open-source backend services for application developers.",
-    url: "https://github.com/appwrite/appwrite",
-  },
-];
+import { fetchCodebase, fetchIssues, fetchProjects } from "./api/client";
+import PreferencesPanel from "./components/PreferencesPanel";
+import RecommendationDashboard from "./components/RecommendationDashboard";
+import ContributionPlanDialog, { CoachCard } from "./components/IssueCoach";
+import { previewRecommendations } from "./data/previewRecommendations";
 
 function App() {
   const [page, setPage] = useState("Overview");
-  const [skills, setSkills] = useState("JavaScript, Python");
+  const [languages, setLanguages] = useState(["JavaScript", "Python"]);
+  const [skills, setSkills] = useState(["Frontend", "Backend"]);
   const [interest, setInterest] = useState("Backend development");
   const [idea, setIdea] = useState("");
   const [repoUrl, setRepoUrl] = useState("");
@@ -71,54 +20,57 @@ function App() {
   const [results, setResults] = useState([]);
   const [searched, setSearched] = useState(false);
   const [notice, setNotice] = useState("");
+  const [githubUsername, setGithubUsername] = useState("");
+  const [contributionGoal, setContributionGoal] = useState("");
+  const [selectedPlan, setSelectedPlan] = useState(null);
+  const [usernameError, setUsernameError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [selectedLevel, setSelectedLevel] = useState("All levels");
+  const [selectedLanguage, setSelectedLanguage] = useState("Your languages");
+  const [selectedEffort, setSelectedEffort] = useState("Any effort");
+
+  useEffect(() => {
+    if (!selectedPlan) return undefined;
+    function closeOnEscape(event) {
+      if (event.key === "Escape") setSelectedPlan(null);
+    }
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [selectedPlan]);
 
   function navigate(nextPage) {
     setPage(nextPage);
     setResults([]);
     setSearched(false);
     setNotice("");
+    setIsLoading(false);
   }
 
 
   async function findIssues(event) {
     event.preventDefault();
+    if (!languages.length) {
+      setResults([]);
+      setNotice("Select at least one programming language before searching.");
+      setSearched(true);
+      setIsLoading(false);
+      return;
+    }
     setSearched(false);
     setResults([]);
-    setNotice("Searching GitHub for matching issues...");
+    setIsLoading(true);
+    setNotice("Searching GitHub for matching issues…");
   
     try {
-      const params = new URLSearchParams({
-        languages: skills,
-        interest: interest,
-        limit: "10",
-      });
-  
-      const response = await fetch(
-        `http://127.0.0.1:8000/api/issues?${params.toString()}`
-      );
-  
-      if (!response.ok) {
-        throw new Error(`API request failed (${response.status})`);
-      }
-  
-      const data = await response.json();
-  
-      const formattedIssues = data.issues.map((issue) => ({
-        ...issue,
-        language: issue.language || "Language not provided",
-        label: issue.labels?.[0] || "open issue",
-      }));
-  
-      setResults(formattedIssues);
+      const data = await fetchIssues({ languages: languages.join(", "), interest });
+      setResults(data.issues);
       setSearched(true);
-      setNotice(
-        `Successfully fetched ${data.count} real issues from GitHub.`
-      );
+      setNotice(`Successfully fetched ${data.count ?? data.issues.length} issues from GitHub.`);
     } catch (error) {
       setSearched(true);
-      setNotice(
-        `Could not fetch issues: ${error.message}. Check that FastAPI is running.`
-      );
+      setNotice(`Could not fetch issues: ${error.message}. Check the API URL and try again.`);
+    } finally {
+      setIsLoading(false);
     }
   }
   
@@ -126,32 +78,29 @@ function App() {
   
 async function findProjects(event) {
   event.preventDefault();
+  if (!idea.trim()) {
+    setResults([]);
+    setSearched(true);
+    setNotice("Describe your project idea before searching.");
+    setIsLoading(false);
+    return;
+  }
   setSearched(false);
   setResults([]);
-  setNotice("Searching GitHub repositories...");
+  setIsLoading(true);
+  setNotice("Searching GitHub repositories…");
 
   try {
-    const params = new URLSearchParams({
-      idea: idea,
-      limit: "10",
-    });
-
-    const response = await fetch(
-      `http://127.0.0.1:8000/api/projects?${params.toString()}`
-    );
-
-    if (!response.ok) {
-      throw new Error(`Request failed with status ${response.status}`);
-    }
-
-    const data = await response.json();
+    const data = await fetchProjects(idea.trim());
 
     setResults(data.projects);
     setSearched(true);
-    setNotice(`Successfully fetched ${data.count} repositories from GitHub.`);
+    setNotice(`Successfully fetched ${data.count ?? data.projects.length} repositories from GitHub.`);
   } catch (error) {
     setSearched(true);
     setNotice(`Could not fetch projects: ${error.message}`);
+  } finally {
+    setIsLoading(false);
   }
 }
 
@@ -160,28 +109,27 @@ async function findProjects(event) {
 async function exploreRepo(event) {
   event.preventDefault();
   setCodebase(null);
+  const validGitHubUrl = /^https?:\/\/github\.com\/[^/]+\/[^/]+\/?$/i.test(repoUrl.trim());
+  if (!validGitHubUrl) {
+    setSearched(true);
+    setNotice("Enter a GitHub repository URL in the form github.com/owner/repository.");
+    setIsLoading(false);
+    return;
+  }
   setSearched(false);
-  setNotice("Loading repository README and file tree...");
+  setIsLoading(true);
+  setNotice("Loading repository README and file tree…");
 
   try {
-    const params = new URLSearchParams({ url: repoUrl.trim() });
-
-    const response = await fetch(
-      `http://127.0.0.1:8000/api/codebase?${params.toString()}`
-    );
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.detail || `Request failed (${response.status})`);
-    }
-
-    const data = await response.json();
+    const data = await fetchCodebase(repoUrl.trim());
     setCodebase(data);
     setSearched(true);
     setNotice("Repository loaded successfully.");
   } catch (error) {
     setSearched(true);
     setNotice(`Could not load repository: ${error.message}`);
+  } finally {
+    setIsLoading(false);
   }
 }
 
@@ -271,6 +219,9 @@ async function exploreRepo(event) {
                 </div>
               </section>
 
+              <PreferencesPanel username={githubUsername} setUsername={(value) => { setGithubUsername(value); setUsernameError(value && !/^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(value) ? "Use a valid GitHub username (letters, numbers, and hyphens)." : ""); }} usernameError={usernameError} goal={contributionGoal} setGoal={setContributionGoal} languages={languages} setLanguages={setLanguages} skills={skills} setSkills={setSkills} />
+              <RecommendationDashboard issues={previewRecommendations} goal={contributionGoal} username={githubUsername} languages={languages} skills={skills} selectedLevel={selectedLevel} setSelectedLevel={setSelectedLevel} selectedLanguage={selectedLanguage} setSelectedLanguage={setSelectedLanguage} selectedEffort={selectedEffort} setSelectedEffort={setSelectedEffort} onSelect={setSelectedPlan} />
+
               <section className="stats-grid">
                 <div className="stat-card">
                   <div className="stat-top"><span>Discovery tools</span><span className="stat-icon purple">⌕</span></div>
@@ -344,17 +295,20 @@ async function exploreRepo(event) {
               <p className="page-subtitle">Tell us what you know and what you'd like to work on.</p>
 
               <form className="search-panel" onSubmit={findIssues}>
-                <label>Programming languages</label>
-                <input value={skills} onChange={(e) => setSkills(e.target.value)} placeholder="e.g. Python, JavaScript, Java" />
-                <small>Separate multiple languages with commas.</small>
+                <span className="form-field-label">Programming languages</span>
+                <div className="preference-options issue-language-options">{["JavaScript", "Python", "TypeScript", "Java", "Go", "Rust"].map((language) => <label className={`preference-chip ${languages.includes(language) ? "selected" : ""}`} key={language}><input type="checkbox" checked={languages.includes(language)} onChange={() => setLanguages((current) => current.includes(language) ? current.filter((item) => item !== language) : [...current, language])} /><span>{language}</span></label>)}</div>
+                <small>{languages.length ? `${languages.length} language${languages.length === 1 ? "" : "s"} selected.` : "Choose at least one language to search."}</small>
                 <label>What are you interested in?</label>
                 <input value={interest} onChange={(e) => setInterest(e.target.value)} placeholder="e.g. backend, AI, developer tools" />
-                <button className="primary-button" type="submit">Find matching issues <span>→</span></button>
+                <button className="primary-button" type="submit" disabled={isLoading}>{isLoading ? "Searching…" : "Find matching issues"} <span aria-hidden="true">→</span></button>
               </form>
 
-              {searched && (
-                <ResultSection notice={notice} results={results} type="issue" />
-              )}
+              {isLoading && <div className="loading-state" role="status"><span className="loading-mark" />Searching live issue results…</div>}
+              {searched && <ResultSection notice={notice} results={results} type="issue" />}
+              <section className="coach-section">
+                <div className="recommendation-title"><div><div className="eyebrow"><span /> AI ISSUE COACH</div><h2>Issues worth your attention</h2><p>Sample coaching content to demonstrate the experience; details are not AI generated.</p></div><span className="preview-pill">MOCK DATA</span></div>
+                <div className="coach-grid">{previewRecommendations.map((item) => <CoachCard issue={item} key={item.id} onSelect={setSelectedPlan} />)}</div>
+              </section>
             </section>
           )}
 
@@ -365,9 +319,11 @@ async function exploreRepo(event) {
               <p className="page-subtitle">Describe what you want to build to explore related open-source projects.</p>
               <form className="search-panel" onSubmit={findProjects}>
                 <label>Your product idea</label>
-                <textarea value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="e.g. A platform that helps developers discover open-source issues matched to their skills..." rows={5} required />
-                <button className="primary-button" type="submit">Discover projects <span>→</span></button>
+                <textarea value={idea} onChange={(e) => setIdea(e.target.value)} placeholder="e.g. A platform that helps developers discover open-source issues matched to their skills..." rows={5} maxLength={1000} required aria-describedby="idea-help" />
+                <small id="idea-help">{idea.length}/1000 characters. A few sentences work best.</small>
+                <button className="primary-button" type="submit" disabled={isLoading}>{isLoading ? "Searching…" : "Discover projects"} <span aria-hidden="true">→</span></button>
               </form>
+              {isLoading && <div className="loading-state" role="status"><span className="loading-mark" />Searching live project results…</div>}
               {searched && <ResultSection notice={notice} results={results} type="project" />}
             </section>
           )}
@@ -379,16 +335,17 @@ async function exploreRepo(event) {
               <p className="page-subtitle">Start with a public GitHub repository and build your understanding step by step.</p>
               <form className="search-panel" onSubmit={exploreRepo}>
                 <label>GitHub repository URL</label>
-                <div className="input-with-icon"><span>↗</span><input value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} placeholder="https://github.com/owner/repository" /></div>
+                <div className="input-with-icon"><span>↗</span><input type="url" value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} placeholder="https://github.com/owner/repository" required aria-describedby="repo-help" /></div>
+                <small id="repo-help">Enter a public GitHub repository URL, such as github.com/owner/repository.</small>
                 <div className="guide-checklist">
                   <div><span>01</span><div><strong>Repository overview</strong><p>Identify the project's purpose and technologies.</p></div></div>
                   <div><span>02</span><div><strong>Understand the structure</strong><p>Explore folders and important files.</p></div></div>
                   <div><span>03</span><div><strong>Plan your first steps</strong><p>Know what to read before making a change.</p></div></div>
                 </div>
-                <button className="primary-button" type="submit">Explore codebase <span>→</span></button>
+                <button className="primary-button" type="submit" disabled={isLoading}>{isLoading ? "Loading…" : "Explore codebase"} <span aria-hidden="true">→</span></button>
               </form>
               
-{notice && <div className="notice">{notice}</div>}
+{notice && <div className={`notice ${isErrorNotice(notice) ? "error" : ""}`} role={isErrorNotice(notice) ? "alert" : "status"}>{notice}</div>}
 
 {codebase && (
   <section className="results-section">
@@ -465,8 +422,13 @@ async function exploreRepo(event) {
           <footer className="footer"><span>RepoCompass</span><span>Built to make open source more approachable.</span></footer>
         </div>
       </main>
+      <ContributionPlanDialog issue={selectedPlan} onClose={() => setSelectedPlan(null)} />
     </div>
   );
+}
+
+function isErrorNotice(message) {
+  return /^(Could not|Enter |Select |Describe )/.test(message);
 }
 
 function ResultSection({ notice, results, type }) {
@@ -475,16 +437,16 @@ function ResultSection({ notice, results, type }) {
       <div className="results-heading">
         <div><h2>Explore results</h2><p>
   {type === "issue"
-    ? `${results.length} issues returned by GitHub`
-    : `${results.length} sample results in this preview`}
+    ? `${results.length} issues returned by the API`
+    : `${results.length} projects returned by the API`}
 </p></div>
       <span className="demo-badge">
-        {type === "issue" ? "LIVE GITHUB" : "DEMO DATA"}
+        LIVE API
       </span>
       </div>
-      {notice && <div className="notice">{notice}</div>}
+      {notice && <div className={`notice ${isErrorNotice(notice) ? "error" : ""}`} role={isErrorNotice(notice) ? "alert" : "status"}>{notice}</div>}
       {results.length === 0 ? (
-        <div className="empty-state">No sample issues matched those languages. Try Python or JavaScript.</div>
+        <div className="empty-state">No results were returned. Try changing your search preferences.</div>
       ) : (
         <div className="results-list">
           {results.map((item, index) => (

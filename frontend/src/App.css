@@ -312,3 +312,27 @@ h1 span { color: var(--purple); }
   .search-panel { padding: 17px; }
   .footer { line-height: 1.6; }
 }
+
+
+
+.profile-result-card {
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid #e5e3f0;
+  border-radius: 14px;
+  background: #fff;
+  display: grid;
+  gap: 16px;
+}
+
+.profile-result-card h3 {
+  margin: 0;
+}
+
+.profile-result-card p {
+  margin: 0;
+}
+
+.profile-result-card .preference-options {
+  margin-top: 10px;
+}

@@ -3,10 +3,10 @@ import { useEffect, useState } from "react";
 import "./App.css";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { fetchCodebase, fetchIssues, fetchProjects } from "./api/client";
+import { fetchCodebase, fetchIssues, fetchProjects, fetchProfile, fetchLadder, fetchCoach } from "./api/client";
 import PreferencesPanel from "./components/PreferencesPanel";
 import RecommendationDashboard from "./components/RecommendationDashboard";
-import ContributionPlanDialog, { CoachCard } from "./components/IssueCoach";
+import ContributionPlanDialog from "./components/IssueCoach";
 import { previewRecommendations } from "./data/previewRecommendations";
 
 function App() {
@@ -21,8 +21,17 @@ function App() {
   const [searched, setSearched] = useState(false);
   const [notice, setNotice] = useState("");
   const [githubUsername, setGithubUsername] = useState("");
+  const [profileData, setProfileData] = useState(null);
+  const [isProfileLoading, setIsProfileLoading] = useState(false);
+  const [profileNotice, setProfileNotice] = useState("");
   const [contributionGoal, setContributionGoal] = useState("");
   const [selectedPlan, setSelectedPlan] = useState(null);
+  const [contributionLadder, setContributionLadder] = useState(null);
+  const [isLadderLoading, setIsLadderLoading] = useState(false);
+  const [ladderError, setLadderError] = useState("");
+  const [coachGuide, setCoachGuide] = useState(null);
+  const [isCoachLoading, setIsCoachLoading] = useState(false);
+  const [coachError, setCoachError] = useState("");
   const [usernameError, setUsernameError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [selectedLevel, setSelectedLevel] = useState("All levels");
@@ -46,6 +55,127 @@ function App() {
     setIsLoading(false);
   }
 
+  async function handleFetchProfile() {
+    if (!githubUsername.trim()) {
+      setUsernameError("Enter your GitHub username first.");
+      return;
+    }
+  
+    if (!/^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(githubUsername)) {
+      setUsernameError("Use a valid GitHub username.");
+      return;
+    }
+  
+    setUsernameError("");
+    setProfileData(null);
+    setIsProfileLoading(true);
+    setProfileNotice("Fetching your GitHub profile...");
+  
+    try {
+      const manualSkills = [...new Set([...languages, ...skills])];
+  
+      const data = await fetchProfile(githubUsername, manualSkills);
+  
+      setProfileData(data);
+      setProfileNotice("GitHub profile fetched successfully.");
+    } catch (error) {
+      setProfileNotice(`Could not fetch profile: ${error.message}`);
+    } finally {
+      setIsProfileLoading(false);
+    }
+  }
+
+
+  function buildDeveloperProfile() {
+    const skillData = profileData?.skills || {};
+  
+    return {
+      username: githubUsername,
+      goal: contributionGoal || interest,
+  
+      languages: skillData.languages || languages,
+  
+      github_detected_technologies:
+        skillData.github_detected_technologies || [],
+  
+      self_reported_skills:
+        skillData.self_reported_skills || skills,
+  
+      skills: [
+        ...(skillData.languages || languages),
+        ...(skillData.github_detected_technologies || []),
+        ...(skillData.self_reported_skills || skills),
+      ],
+    };
+  }
+
+
+
+  async function generateLadder() {
+    if (!results.length) {
+      setLadderError("Discover issues before generating a contribution ladder.");
+      return;
+    }
+  
+    setIsLadderLoading(true);
+    setLadderError("");
+    setContributionLadder(null);
+  
+    try {
+      const developerProfile = buildDeveloperProfile();
+  
+      const data = await fetchLadder(
+        developerProfile,
+        results
+      );
+  
+      setContributionLadder(data);
+  
+      if (data.status === "error") {
+        setLadderError(
+          data.mentor_note || "Could not generate your contribution ladder."
+        );
+      }
+    } catch (error) {
+      setLadderError(
+        `Could not generate contribution ladder: ${error.message}`
+      );
+    } finally {
+      setIsLadderLoading(false);
+    }
+  }
+
+
+
+  async function generateCoachGuide() {
+    if (!selectedPlan) return;
+  
+    setIsCoachLoading(true);
+    setCoachError("");
+    setCoachGuide(null);
+  
+    try {
+      const developerProfile = buildDeveloperProfile();
+  
+      const data = await fetchCoach(
+        developerProfile,
+        selectedPlan
+      );
+  
+      if (data.status !== "success") {
+        throw new Error(
+          data.message || "Could not generate the implementation guide."
+        );
+      }
+  
+      setCoachGuide(data);
+    } catch (error) {
+      setCoachError(error.message);
+    } finally {
+      setIsCoachLoading(false);
+    }
+  }
+
 
   async function findIssues(event) {
     event.preventDefault();
@@ -62,7 +192,15 @@ function App() {
     setNotice("Searching GitHub for matching issues…");
   
     try {
-      const data = await fetchIssues({ languages: languages.join(", "), interest });
+      const skillData = profileData?.skills;
+
+      const data = await fetchIssues({
+        languages: skillData?.languages || languages,
+        github_detected_technologies:
+          skillData?.github_detected_technologies || [],
+        self_reported_skills:
+          skillData?.self_reported_skills || skills,
+      });
       setResults(data.issues);
       setSearched(true);
       setNotice(`Successfully fetched ${data.count ?? data.issues.length} issues from GitHub.`);
@@ -219,7 +357,7 @@ async function exploreRepo(event) {
                 </div>
               </section>
 
-              <PreferencesPanel username={githubUsername} setUsername={(value) => { setGithubUsername(value); setUsernameError(value && !/^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(value) ? "Use a valid GitHub username (letters, numbers, and hyphens)." : ""); }} usernameError={usernameError} goal={contributionGoal} setGoal={setContributionGoal} languages={languages} setLanguages={setLanguages} skills={skills} setSkills={setSkills} />
+              <PreferencesPanel username={githubUsername} setUsername={(value) => { setGithubUsername(value); setUsernameError(value && !/^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(value) ? "Use a valid GitHub username (letters, numbers, and hyphens)." : ""); }} usernameError={usernameError} goal={contributionGoal} setGoal={setContributionGoal} languages={languages} setLanguages={setLanguages} skills={skills} setSkills={setSkills} onFetchProfile={handleFetchProfile} profileData={profileData} isProfileLoading={isProfileLoading} profileNotice={profileNotice} />
               <RecommendationDashboard issues={previewRecommendations} goal={contributionGoal} username={githubUsername} languages={languages} skills={skills} selectedLevel={selectedLevel} setSelectedLevel={setSelectedLevel} selectedLanguage={selectedLanguage} setSelectedLanguage={setSelectedLanguage} selectedEffort={selectedEffort} setSelectedEffort={setSelectedEffort} onSelect={setSelectedPlan} />
 
               <section className="stats-grid">
@@ -305,10 +443,124 @@ async function exploreRepo(event) {
 
               {isLoading && <div className="loading-state" role="status"><span className="loading-mark" />Searching live issue results…</div>}
               {searched && <ResultSection notice={notice} results={results} type="issue" />}
-              <section className="coach-section">
-                <div className="recommendation-title"><div><div className="eyebrow"><span /> AI ISSUE COACH</div><h2>Issues worth your attention</h2><p>Sample coaching content to demonstrate the experience; details are not AI generated.</p></div><span className="preview-pill">MOCK DATA</span></div>
-                <div className="coach-grid">{previewRecommendations.map((item) => <CoachCard issue={item} key={item.id} onSelect={setSelectedPlan} />)}</div>
-              </section>
+              {searched && results.length > 0 && (
+  <section className="coach-section">
+    <div className="recommendation-title">
+      <div>
+        <div className="eyebrow">
+          <span /> PERSONALIZED CONTRIBUTION PATH
+        </div>
+
+        <h2>Build your contribution ladder</h2>
+
+        <p>
+          Turn available GitHub issues into a progressive learning journey.
+        </p>
+      </div>
+
+      <button
+        className="primary-button"
+        type="button"
+        onClick={generateLadder}
+        disabled={isLadderLoading}
+      >
+        {isLadderLoading
+          ? "Building your ladder..."
+          : "Generate contribution ladder"}
+        <span>→</span>
+      </button>
+    </div>
+
+    {ladderError && (
+      <div className="notice error" role="alert">
+        {ladderError}
+      </div>
+    )}
+
+    {contributionLadder?.status === "insufficient_issues" && (
+      <div className="notice" role="status">
+        {contributionLadder.mentor_note}
+      </div>
+    )}
+
+    {contributionLadder?.status === "success" && (
+      <div className="ladder-container">
+        <h2>{contributionLadder.ladder_title}</h2>
+
+        <p>{contributionLadder.overall_goal}</p>
+
+        {contributionLadder.stages.map((stage) => {
+          const issue = results.find(
+            (item) => String(item.id) === String(stage.issue_id)
+          );
+
+          if (!issue) return null;
+
+          return (
+            <article
+              className="result-card ladder-stage"
+              key={stage.issue_id}
+            >
+              <div className="result-number">
+                {String(stage.stage).padStart(2, "0")}
+              </div>
+
+              <div className="result-body">
+                <span className="result-repo">
+                  {issue.repository}
+                </span>
+
+                <h3>{stage.stage_title}</h3>
+
+                <p>{issue.title}</p>
+
+                <div className="result-tags">
+                  <span>{stage.level}</span>
+                </div>
+
+                <p>{stage.reason}</p>
+
+                {stage.learning_outcomes?.length > 0 && (
+                  <div>
+                    <strong>What you'll learn</strong>
+                    <ul>
+                      {stage.learning_outcomes.map((outcome, index) => (
+                        <li key={index}>{outcome}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {stage.mentor_note && (
+                  <p>{stage.mentor_note}</p>
+                )}
+
+                <button
+                  className="plan-button"
+                  type="button"
+                  onClick={() => {
+                    setSelectedPlan(issue);
+                    setCoachGuide(null);
+                    setCoachError("");
+                  }}
+                >
+                  Generate implementation guide →
+                </button>
+              </div>
+            </article>
+          );
+        })}
+
+        {contributionLadder.mentor_note && (
+          <p className="field-help">
+            {contributionLadder.mentor_note}
+          </p>
+        )}
+      </div>
+    )}
+  </section>
+)}
+             
             </section>
           )}
 
@@ -422,7 +674,18 @@ async function exploreRepo(event) {
           <footer className="footer"><span>RepoCompass</span><span>Built to make open source more approachable.</span></footer>
         </div>
       </main>
-      <ContributionPlanDialog issue={selectedPlan} onClose={() => setSelectedPlan(null)} />
+          <ContributionPlanDialog
+          issue={selectedPlan}
+          guideResult={coachGuide}
+          isLoading={isCoachLoading}
+          error={coachError}
+          onGenerate={generateCoachGuide}
+          onClose={() => {
+            setSelectedPlan(null);
+            setCoachGuide(null);
+            setCoachError("");
+          }}
+        />
     </div>
   );
 }
